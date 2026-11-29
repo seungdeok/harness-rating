@@ -5,11 +5,22 @@ All notable changes to `harness-rating` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The CLI version is independent of the rubric version.
 
-## [0.1.4] - Unreleased
+## [0.1.4] - 2026-11-29
 
-Three check fixes found by rating the most-starred repository in each major
-language (#21). The rubric is still v0.1.0, but repositories outside the
-JavaScript and Python ecosystems may now get a different score or level.
+Check fixes found by rating the most-starred repository in each major language
+(#21), and a new kind of evidence for C1 and C2. The rubric is still v0.1.0, but
+repositories outside the JavaScript and Python ecosystems may now get a
+different score or level.
+
+### Changed
+
+- C1 and C2 also pass when a GitHub Actions `run` step runs a test or lint
+  command: an argument after the program is `test` or `tests` (C1), or `lint`,
+  `linters`, `vet`, or `clippy` (C2). New tools count without a new config file
+  name. `echo test`, `cd tests`, job and step names, and linters of docs, YAML,
+  workflows, commits, spelling, or links do not count. When C1 or C2 fails, the
+  detail names a CI job or step called test or lint as a hint (#90, ADR 0012).
+- C2 also counts a `lint` target in the root `Makefile` or `justfile` (#90).
 
 ### Fixed
 
@@ -18,11 +29,20 @@ JavaScript and Python ecosystems may now get a different score or level.
   (`pyproject.toml`, `setup.py`, `setup.cfg`, `requirements.txt`, `Pipfile`) or
   a Python type checker configuration. Before this, Go, Rust, Java, C#, Dart,
   Swift, and C repositories with helper scripts failed C3 (#74, ADR 0010).
+- C3 no longer asks for a `tsconfig.json` when TypeScript files appear without a
+  root `package.json` or any `tsconfig*.json`, such as test inputs in a Perl
+  repository (#83, ADR 0011).
 - C1 recognizes `pubspec.yaml`, `Package.swift`, PHPUnit config files, and a
   root .NET solution or project file as test commands, and finds tests in
   SwiftPM `Tests/` directories and .NET `*.Tests` projects (#75).
+- C1 recognizes a `build.zig` with a `test` step, an R package `DESCRIPTION`,
+  and Bazel's `MODULE.bazel`, `WORKSPACE`, and `WORKSPACE.bazel` as test
+  commands, and finds Zig `test` blocks as tests (#82, #84).
 - C2 recognizes the Dart analyzer's `analysis_options.yaml` and the other
-  default config names of PHPStan and Psalm (#76).
+  default config names of PHPStan and Psalm (#76), and the default config files
+  of Credo, Elvis, Luacheck, and HLint (#81).
+- A4 no longer takes minutes on an instruction file full of `[` or `[](`
+  (#85).
 
 ## [0.1.3] - 2026-11-22
 
