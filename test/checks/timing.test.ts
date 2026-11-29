@@ -168,6 +168,7 @@ describe("F2 ci-tests-and-lint", () => {
 		"yarn test\nyarn run lint",
 		"bun run test\nbun run lint",
 		"npm run test -- --run\nnpm run lint -- --fix=false",
+		"CI=1 npm test\nif true; then npm run lint; fi",
 	])("passes with existing package scripts: %s", (commands) => {
 		expect(
 			run("ci-tests-and-lint", {
@@ -412,6 +413,84 @@ describe("F2 ci-tests-and-lint", () => {
 			).toMatchObject({ status: "fail" });
 		},
 	);
+
+	test.each([
+		"go test ./...\ngo vet ./...",
+		"cargo test --workspace\ncargo clippy -- -D warnings",
+		"make test\nmake lint",
+		"nix develop -c zig build test\nnix develop -c swiftlint lint --strict",
+		'if [ -n "$CI" ]; then ./gradlew test; fi\n./gradlew lint',
+	])("passes with CI test and lint commands of other tools: %s", (commands) => {
+		expect(
+			run("ci-tests-and-lint", {
+				".github/workflows/ci.yml": workflow(commands),
+			}),
+		).toEqual({ status: "pass" });
+	});
+
+	test("combines a package script with a command of another tool", () => {
+		expect(
+			run("ci-tests-and-lint", {
+				"package.json": JSON.stringify({ scripts: { test: "vitest" } }),
+				".github/workflows/ci.yml": workflow("npm test\ncargo clippy"),
+			}),
+		).toEqual({ status: "pass" });
+	});
+
+	test.each([
+		"go test ./...",
+		"make test\nmake lint-docs",
+		"if test -f x; then ./run.sh; fi\ngo vet ./...",
+		'echo "go test"\ngo vet ./...',
+		"make test\n./run.sh --lint",
+	])("fails when another tool runs only one check: %s", (commands) => {
+		expect(
+			run("ci-tests-and-lint", {
+				".github/workflows/ci.yml": workflow(commands),
+			}),
+		).toMatchObject({ status: "fail" });
+	});
+
+	test.each([
+		"npm run test --prefix ./assets\nnpm run lint --prefix ./assets",
+		"npm test --prefix=assets\nnpm run lint --prefix assets/",
+		"npm --prefix assets test\nnpm --prefix assets run lint",
+	])("resolves a literal npm --prefix directory: %s", (commands) => {
+		expect(
+			run("ci-tests-and-lint", {
+				"assets/package.json": scripts,
+				".github/workflows/ci.yml": workflow(commands),
+			}),
+		).toEqual({ status: "pass" });
+	});
+
+	test("does not fall back to a parent package.json for npm --prefix", () => {
+		expect(
+			run("ci-tests-and-lint", {
+				"package.json": scripts,
+				"assets/app.js": "",
+				".github/workflows/ci.yml": workflow(
+					"npm test --prefix assets\nnpm run lint --prefix assets",
+				),
+			}),
+		).toMatchObject({ status: "fail" });
+	});
+
+	test.each([
+		"npm test --prefix ./assets\nnpm run lint --prefix ./assets",
+		"npm test --prefix ./assets --prefix web\nnpm run lint --prefix ./assets",
+		"npm test --prefix\nnpm run lint --prefix ./assets",
+		"npm test -- --prefix ./assets\nnpm run lint --prefix ./assets",
+		"npm --prefix web -w api test\nnpm run lint --prefix web",
+	])("does not guess other npm --prefix uses: %s", (commands) => {
+		expect(
+			run("ci-tests-and-lint", {
+				"assets/package.json": JSON.stringify({ scripts: { lint: "biome" } }),
+				"web/package.json": scripts,
+				".github/workflows/ci.yml": workflow(commands),
+			}),
+		).toMatchObject({ status: "fail" });
+	});
 
 	test("ignores non-workflows, invalid shapes, and names rather than run steps", () => {
 		expect(

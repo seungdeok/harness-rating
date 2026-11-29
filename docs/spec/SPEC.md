@@ -113,7 +113,7 @@ Check selection rules:
 | D2 | enforcement | A hook runs a check | A hook command invokes a test or lint script **that exists in the repository**, not merely a command containing a keyword ([ADR 0007](../adr/0007-d2-check-scripts.md)) |
 | E1 | inferential sensors | An independent review step exists | A skill or subagent defined for review |
 | F1 | timing | A pre-commit check exists | Pre-commit configuration |
-| F2 | timing | CI runs tests and lint | Workflow files that run both |
+| F2 | timing | CI runs tests and lint | A workflow that runs both: package scripts, or test and lint commands of other tools ([ADR 0014](../adr/0014-f2-counts-ci-commands.md)) |
 | F3 | timing | A drift sensor exists | Dependency scanner, dead-code detection, or coverage config |
 | F4 | timing | A scheduled cleanup job exists | A scheduled workflow |
 

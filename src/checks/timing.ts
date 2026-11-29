@@ -10,7 +10,7 @@ export const timingChecks: Record<string, Check> = {
 	"ci-tests-and-lint": ({ repo }) =>
 		outcome(
 			workflows(repo).some((workflow) => hasTestsAndLint(repo, workflow)),
-			"no GitHub Actions workflow runs both test and lint scripts",
+			"no GitHub Actions workflow runs both a test and a lint check",
 		),
 	"drift-sensor": ({ repo }) =>
 		outcome(hasDriftSensor(repo), "no supported drift sensor configuration"),
@@ -134,6 +134,81 @@ function hasPreCommit(repo: Repo): boolean {
 	);
 }
 
+// ADR 0012: a CI command counts when an argument after the program is a role word,
+// alone or joined to other words by ":", "-", or "_". Tools change; the verbs do not
+// (`dotnet test`, `gradlew test`, `bazel test`, `go vet`, `cargo clippy`).
+export type CheckKind = "test" | "lint";
+export const ROLE: Record<CheckKind, RegExp> = {
+	test: /^tests?(?:[:_-]|$)|[:_-]tests?$/i,
+	lint: /^(?:lint|linters?|vet|clippy)(?:[:_-]|$)|[:_-]lint$/i,
+};
+// Programs that print text, handle files, or test a condition: `echo test`, `cd tests`,
+// `[ -d tests ]`, and `for suite in unit test` run no check.
+const NOT_A_CHECK = new Set([
+	"test",
+	"[",
+	"[[",
+	"for",
+	"select",
+	"echo",
+	"printf",
+	"cat",
+	"cd",
+	"ls",
+	"mkdir",
+	"rm",
+	"cp",
+	"mv",
+	"touch",
+	"chmod",
+	"grep",
+	"git",
+]);
+// Shell keywords start a compound command; the command after them is what runs.
+const SHELL_KEYWORDS = new Set([
+	"if",
+	"elif",
+	"else",
+	"then",
+	"while",
+	"until",
+	"do",
+	"!",
+]);
+// Linting docs, config, or commit text is not a code linter (CodeQL's "Analyze" is not
+// a role word at all).
+const NON_CODE_LINT =
+	/markdown|(?:^|[^a-z])(?:md|docs?|links?)(?:$|[^a-z])|yaml|yml|actionlint|commit|spell|typos/i;
+
+/**
+ * The command's words without `NAME=value` assignments, unquoted `${{ ... }}` workflow
+ * expressions (which the lexer splits on spaces), and leading shell keywords.
+ */
+function commandWords(words: string[]): string[] {
+	let expression = false;
+	const args = words.filter((word) => {
+		if (word.startsWith("${{")) expression = true;
+		const keep = !expression && !/^\w+=/.test(word);
+		if (expression && word.endsWith("}}")) expression = false;
+		return keep;
+	});
+	while (SHELL_KEYWORDS.has(args[0] ?? "")) args.shift();
+	return args;
+}
+
+/** ADR 0012: whether a CI command runs a test or lint check. */
+export function runsCheck(words: string[], kind: CheckKind): boolean {
+	const args = commandWords(words);
+	const [program, ...rest] = args;
+	return (
+		program !== undefined &&
+		!NOT_A_CHECK.has(program) &&
+		!(kind === "lint" && NON_CODE_LINT.test(args.join(" "))) &&
+		// `$HAS_TESTS` is a value, not a target.
+		rest.some((word) => !/^[-$]/.test(word) && ROLE[kind].test(word))
+	);
+}
+
 /**
  * Literal commands from enabled `run` steps of every workflow, and the job and step
  * names, for checks that look at what CI runs rather than at config files (ADR 0012).
@@ -231,6 +306,9 @@ function runDefault(
 	return object(object(value.defaults)?.run);
 }
 
+// Package-manager commands count only through the package scripts they run.
+const PACKAGE_RUNNERS = new Set(["npm", "pnpm", "yarn", "bun", "npx"]);
+
 function hasTestsAndLint(
 	repo: Repo,
 	workflow: Record<string, unknown>,
@@ -250,6 +328,13 @@ function hasTestsAndLint(
 		for (const value of job.steps) {
 			const step = object(value);
 			if (!step || disabled(step.if) || !nonempty(step.run)) continue;
+			// ADR 0014: any other tool counts through its arguments, as in ADR 0012.
+			for (const words of commands(step.run)) {
+				if (PACKAGE_RUNNERS.has(commandWords(words)[0] ?? "")) continue;
+				for (const kind of ["test", "lint"] as const) {
+					if (runsCheck(words, kind)) found.add(kind);
+				}
+			}
 			const defaults = runDefault(job) ?? {};
 			const global = runDefault(workflow) ?? {};
 			const directory =
@@ -266,7 +351,7 @@ function hasTestsAndLint(
 			)
 				continue;
 			let cwd = resolveDirectory(directories, ".", directory);
-			for (const words of commands(step.run)) {
+			for (const words of commands(step.run).map(commandWords)) {
 				if (words[0] === "cd") {
 					cwd =
 						cwd !== undefined && words.length === 2
@@ -281,7 +366,9 @@ function hasTestsAndLint(
 					?.toLowerCase();
 				const target = script?.package
 					? packageDirectory(repo, script.runner, script.package)
-					: cwd;
+					: script?.prefix !== undefined
+						? prefixDirectory(repo, directories, cwd, script.prefix)
+						: cwd;
 				if (
 					script &&
 					kind &&
@@ -293,6 +380,20 @@ function hasTestsAndLint(
 		}
 	}
 	return found.has("test") && found.has("lint");
+}
+
+/** npm's `--prefix` names the package directory itself; npm does not search upward. */
+function prefixDirectory(
+	repo: Repo,
+	directories: ReadonlySet<string>,
+	cwd: string,
+	prefix: string,
+): string | undefined {
+	const directory = resolveDirectory(directories, cwd, prefix);
+	return directory !== undefined &&
+		repo.files.has(posix.join(directory, "package.json"))
+		? directory
+		: undefined;
 }
 
 /** Validate each traversed directory before `..` can discard it. */
@@ -423,13 +524,31 @@ function packageDirectories(repo: Repo): string[] {
 
 function scriptName(
 	words: string[],
-): { name: string; runner: string; package?: string } | undefined {
+):
+	| { name: string; runner: string; package?: string; prefix?: string }
+	| undefined {
 	const [runner, ...all] = words;
 	if (!runner || !["npm", "pnpm", "yarn", "bun"].includes(runner))
 		return undefined;
 	const selection = selectedPackage(runner, all);
 	if (!selection) return undefined;
-	const { args, name: selected } = selection;
+	const { name: selected } = selection;
+	let { args } = selection;
+	// npm runs the script of the package in a literal `--prefix <dir>`.
+	let prefix: string | undefined;
+	const end = args.includes("--") ? args.indexOf("--") : args.length;
+	const at = args
+		.slice(0, end)
+		.findIndex((arg) => arg === "--prefix" || arg.startsWith("--prefix="));
+	if (runner === "npm" && at !== -1) {
+		const flag = args[at] ?? "";
+		const width = flag === "--prefix" ? 2 : 1;
+		prefix = width === 2 ? args[at + 1] : flag.slice("--prefix=".length);
+		// A workspace under a prefix resolves from that prefix; do not guess.
+		if (!prefix || prefix.startsWith("-") || selected !== undefined)
+			return undefined;
+		args = [...args.slice(0, at), ...args.slice(at + width)];
+	}
 	// These flags change package selection or bypass scripts; do not guess.
 	if (
 		args.some((arg) =>
@@ -451,7 +570,7 @@ function scriptName(
 					runner === "bun"
 					? undefined
 					: args[0];
-	return name ? { name, runner, package: selected } : undefined;
+	return name ? { name, runner, package: selected, prefix } : undefined;
 }
 
 function disabled(condition: unknown): boolean {

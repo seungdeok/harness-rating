@@ -30,7 +30,13 @@ executed or fetched. Configuration is evidence of setup, not effectiveness.
   names; Yarn supports `run` and bare script names. Bun requires `run` because
   its bare `test` and `lint` are built-ins. Names are `test`, `lint`, or
   colon/hyphen variants such as `test:unit` and `lint:ci`. Both invoked scripts
-  must have nonempty definitions in the selected `package.json`.
+  must have nonempty definitions in the selected `package.json`. npm's literal
+  `--prefix <dir>` selects that directory, which must hold a `package.json`. Commands of any other program (not
+  `npm`, `pnpm`, `yarn`, `bun`, or `npx`) count by the ADR 0012 rule: an argument
+  after the program is a test or lint role word, such as `go test`, `make lint`,
+  or `cargo clippy` (ADR 0014); these count in any step shell. `NAME=value`
+  assignments, unquoted `${{ }}` expressions, and leading shell keywords are
+  dropped before the program is read.
   Literal `working-directory` settings follow step → job → workflow precedence;
   literal `cd` changes apply only within the current run step. The nearest parent
   manifest inside the repository is used. Directory components must be backed
@@ -62,9 +68,10 @@ strict JSON, including extensionless JSON configuration files.
 
 F2 recognizes literal shell commands, not an arbitrary shell program. Quoted
 messages and comments do not count. Heredocs, subshells, command substitutions,
-package/workspace selectors, dynamic directories, non-POSIX explicit shells,
-script aliases, external shell files, reusable actions/workflows, and non-Node
-check runners are not resolved. F1 uses the same bounded shell lexer for command
+package/workspace selectors, dynamic directories, non-POSIX explicit shells
+(for the package-script rule),
+script aliases, external shell files, and reusable actions/workflows are not
+resolved. F1 uses the same bounded shell lexer for command
 presence. Custom Husky directories, Lefthook TOML, JSONC/JSON5, executable JS/TS
 configuration, and other drift tools are not supported in this slice.
 

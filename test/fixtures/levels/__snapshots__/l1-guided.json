@@ -82,7 +82,7 @@
     {
       "id": "F2",
       "status": "fail",
-      "detail": "no GitHub Actions workflow runs both test and lint scripts"
+      "detail": "no GitHub Actions workflow runs both a test and a lint check"
     },
     {
       "id": "F3",
