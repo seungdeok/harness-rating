@@ -247,6 +247,11 @@ const PYTHON = /\.pyi?$/;
 const STATICALLY_TYPED =
 	/\.(?:go|rs|java|kt|scala|cs|fs|swift|hs|dart|elm|purs|cr|nim|zig)$/;
 
+// ADR 0013: files under these directories are test inputs and samples, not code the
+// repository is written in, so they do not make a language present.
+const SAMPLE_DIR =
+	/(?:^|\/)(?:[Tt]ests?|__tests__|spec|fixtures?|testdata|examples?)\//;
+
 // Any depth: monorepos often keep tsconfig.json only in packages.
 const TSCONFIG = /(?:^|\/)tsconfig(?:\.[\w-]+)?\.json$/;
 // A Python project declares itself at the root; Python files without one are helper scripts.
@@ -274,13 +279,15 @@ const PYTHON_TYPE_SECTIONS: [string, string][] = [
 /**
  * Not applicable unless the repo has a type-checkable language: TypeScript or Python
  * (need a type checker configured) or a statically typed language (passes).
- * TypeScript counts only with a root package.json or a tsconfig (ADR 0011); Python only
- * with a root manifest or a type checker configured (ADR 0010).
+ * TypeScript counts only with a root package.json or a tsconfig; Python only with a root
+ * manifest or a type checker configured; files under test and sample directories never
+ * count (ADR 0013).
  * Plain JavaScript, shell, Ruby, PHP, and docs-only repos are not applicable.
  */
 function typeCheck(repo: Repo): CheckOutcome {
-	const paths = [...repo.files.keys()];
-	const hasTsconfig = paths.some((path) => TSCONFIG.test(path));
+	const all = [...repo.files.keys()];
+	const hasTsconfig = all.some((path) => TSCONFIG.test(path));
+	const paths = all.filter((path) => !SAMPLE_DIR.test(path));
 	const hasTypeScript =
 		paths.some((path) => TYPESCRIPT.test(path) && !path.endsWith(".d.ts")) &&
 		(hasTsconfig || repo.files.has("package.json"));
