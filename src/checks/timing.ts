@@ -134,6 +134,31 @@ function hasPreCommit(repo: Repo): boolean {
 	);
 }
 
+/**
+ * Literal commands from enabled `run` steps of every workflow, and the job and step
+ * names, for checks that look at what CI runs rather than at config files (ADR 0012).
+ */
+export function workflowRuns(repo: Repo): {
+	commands: string[][];
+	labels: string[];
+} {
+	const result = { commands: [] as string[][], labels: [] as string[] };
+	for (const workflow of workflows(repo)) {
+		for (const [key, value] of Object.entries(object(workflow.jobs) ?? {})) {
+			const job = object(value);
+			if (!job || disabled(job.if)) continue;
+			result.labels.push(key, ...(nonempty(job.name) ? [job.name] : []));
+			for (const value of Array.isArray(job.steps) ? job.steps : []) {
+				const step = object(value);
+				if (!step || disabled(step.if)) continue;
+				if (nonempty(step.name)) result.labels.push(step.name);
+				if (nonempty(step.run)) result.commands.push(...commands(step.run));
+			}
+		}
+	}
+	return result;
+}
+
 function workflows(repo: Repo): Record<string, unknown>[] {
 	return [...repo.files.keys()]
 		.filter((path) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))

@@ -1,5 +1,6 @@
 import { isObject } from "../scan/agent.ts";
 import { type Repo, readText } from "../scan/walk.ts";
+import { workflowRuns } from "./timing.ts";
 import type { Check, CheckOutcome } from "./types.ts";
 
 // ponytail: manifests and config are read at the repository root only; per-package config
@@ -12,23 +13,36 @@ export const computationalChecks: Record<string, Check> = {
 			[...repo.files.keys()].some((path) => TEST_FILE.test(path)) ||
 			hasInlineTests(repo);
 		if (!hasTests) return { status: "fail", detail: "no test files found" };
-		if (!hasTestCommand(repo)) {
-			return {
-				status: "fail",
-				detail:
-					"no test command (package.json test script, Makefile test target, or a language test runner)",
-			};
-		}
-		return { status: "pass" };
+		if (hasTestCommand(repo) || ciRuns(repo, TEST_ROLE))
+			return { status: "pass" };
+		return {
+			status: "fail",
+			detail: withHint(
+				repo,
+				TEST_ROLE,
+				"test",
+				"no test command (package.json test script, Makefile test target, a language test runner, or a CI test command)",
+			),
+		};
 	},
 
 	"linter-config": ({ repo }) =>
 		LINTER_FILES.some((path) => repo.files.has(path)) ||
 		hasSection(repo, LINTER_SECTIONS) ||
 		packageJson(repo)?.eslintConfig !== undefined ||
-		scriptOf(repo, "lint") !== undefined
+		scriptOf(repo, "lint") !== undefined ||
+		/^lint[\w-]*\s*:(?!=)/m.test(taskRunners(repo)) ||
+		ciRuns(repo, LINT_ROLE, NON_CODE_LINT)
 			? { status: "pass" }
-			: { status: "fail", detail: "no linter configuration found" },
+			: {
+					status: "fail",
+					detail: withHint(
+						repo,
+						LINT_ROLE,
+						"lint",
+						"no linter configuration found",
+					),
+				},
 
 	"type-check-config": ({ repo }) => typeCheck(repo),
 };
@@ -102,12 +116,69 @@ function hasTestCommand(repo: Repo): boolean {
 	if ([...repo.files.keys()].some((path) => DOTNET_PROJECT.test(path))) {
 		return true;
 	}
-	const make = ["Makefile", "makefile", "GNUmakefile", "justfile", "Justfile"]
-		.map((path) => readText(repo, path) ?? "")
-		.join("\n");
-	if (/^test[\w-]*\s*:/m.test(make)) return true;
+	if (/^test[\w-]*\s*:/m.test(taskRunners(repo))) return true;
 	// Zig: `zig build test` runs the step that build.zig declares.
 	return /\.step\(\s*"test"/.test(readText(repo, "build.zig") ?? "");
+}
+
+function taskRunners(repo: Repo): string {
+	return ["Makefile", "makefile", "GNUmakefile", "justfile", "Justfile"]
+		.map((path) => readText(repo, path) ?? "")
+		.join("\n");
+}
+
+// ADR 0012: a CI command counts when an argument after the program is a role word,
+// alone or joined to other words by ":", "-", or "_". Tools change; the verbs do not
+// (`dotnet test`, `gradlew test`, `bazel test`, `go vet`, `cargo clippy`).
+const TEST_ROLE = /^tests?(?:[:_-]|$)|[:_-]tests?$/i;
+const LINT_ROLE = /^(?:lint|linters?|vet|clippy)(?:[:_-]|$)|[:_-]lint$/i;
+// Programs that print text or handle files: `echo test` and `cd tests` run no check.
+const NOT_A_CHECK = new Set([
+	"echo",
+	"printf",
+	"cat",
+	"cd",
+	"ls",
+	"mkdir",
+	"rm",
+	"cp",
+	"mv",
+	"touch",
+	"chmod",
+	"grep",
+	"git",
+]);
+// Linting docs, config, or commit text is not a code linter (CodeQL's "Analyze" is not
+// a role word at all).
+const NON_CODE_LINT =
+	/markdown|(?:^|[^a-z])(?:md|docs?|links?)(?:$|[^a-z])|yaml|yml|actionlint|commit|spell|typos/i;
+
+function ciRuns(repo: Repo, role: RegExp, exclude?: RegExp): boolean {
+	return workflowRuns(repo).commands.some((words) => {
+		const args = words.filter((word) => !/^\w+=/.test(word));
+		const [program, ...rest] = args;
+		return (
+			program !== undefined &&
+			!NOT_A_CHECK.has(program) &&
+			!exclude?.test(args.join(" ")) &&
+			rest.some((word) => !word.startsWith("-") && role.test(word))
+		);
+	});
+}
+
+/** A job or step named for the role is a hint for the reader, never a pass. */
+function withHint(
+	repo: Repo,
+	role: RegExp,
+	noun: string,
+	detail: string,
+): string {
+	const label = workflowRuns(repo).labels.find((label) =>
+		label.split(/[\s()]+/).some((word) => role.test(word)),
+	);
+	return label === undefined
+		? detail
+		: `${detail}; CI job or step "${label}" mentions ${noun}, but runs no recognized ${noun} command`;
 }
 
 const LINTER_FILES = [

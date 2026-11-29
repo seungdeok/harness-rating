@@ -106,8 +106,8 @@ Check selection rules:
 | A2 | guides | The instruction file is short | Line count at or below a cap |
 | A3 | guides | Build and test commands are documented | Code blocks or command patterns in the instruction file |
 | A4 | guides | Referenced files exist | Markdown links and `@` import paths resolve inside the repository |
-| C1 | computational sensors | A test suite and a command to run it exist | Test config and scripts |
-| C2 | computational sensors | A linter is configured | Linter config files |
+| C1 | computational sensors | A test suite and a command to run it exist | Test config and scripts, or a test command run by a GitHub Actions workflow ([ADR 0012](../adr/0012-c1-c2-count-ci-commands.md)) |
+| C2 | computational sensors | A linter is configured | Linter config files, a `lint` script or task-runner target, or a lint command run by a GitHub Actions workflow ([ADR 0012](../adr/0012-c1-c2-count-ci-commands.md)) |
 | C3 | computational sensors | Type checking is configured | Type checker config for TypeScript when the root has a `package.json` or the repository has a `tsconfig*.json`, and for Python when the root has a Python manifest or a Python type checker configuration; passes for compiler-checked languages; not applicable without a type-checkable language ([ADR 0011](../adr/0011-typescript-counts-with-a-package-json-or-tsconfig.md)) |
 | D1 | enforcement | Agent hooks are configured | `hooks` entries in agent settings |
 | D2 | enforcement | A hook runs a check | A hook command invokes a test or lint script **that exists in the repository**, not merely a command containing a keyword ([ADR 0007](../adr/0007-d2-check-scripts.md)) |

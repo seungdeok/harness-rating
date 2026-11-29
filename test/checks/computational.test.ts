@@ -12,6 +12,13 @@ function run(check: string, files: Record<string, string>) {
 
 const pkg = (body: object) => JSON.stringify(body);
 
+/** A workflow with one job whose steps run the given shell lines. */
+const ci = (job: string, ...runs: string[]) => ({
+	".github/workflows/ci.yml": `jobs:\n  ${job}:\n    runs-on: ubuntu-latest\n    steps:\n${runs
+		.map((run) => `      - run: ${JSON.stringify(run)}\n`)
+		.join("")}`,
+});
+
 describe("C1 test-suite", () => {
 	test.each<[string, Record<string, string>]>([
 		[
@@ -156,6 +163,62 @@ describe("C1 test-suite", () => {
 		).toEqual({ status: "fail", detail: "no test files found" });
 	});
 
+	test.each<[string, Record<string, string>]>([
+		[
+			"dotnet test with a project below the root",
+			ci("build", "dotnet test --project src/X.Tests/X.Tests.csproj"),
+		],
+		["gradlew test", ci("build", "./gradlew test --stacktrace")],
+		["docker build --target test", ci("build", "docker build . --target test")],
+		[
+			"a test:unit argument after an env assignment",
+			ci("build", "CI=1 pnpm test:unit"),
+		],
+	])("passes with a CI command: %s", (_, workflow) => {
+		expect(run("test-suite", { ...workflow, "tests/test_a.py": "" })).toEqual({
+			status: "pass",
+		});
+	});
+
+	test.each<[string, string]>([
+		["echo test", "echo test"],
+		["cd tests", "cd tests && ./run.sh"],
+		["mkdir test", "mkdir -p test"],
+		["test as the program", "test -f x"],
+		["a quoted test inside a commit message", 'git commit -m "add test"'],
+		["test only as an option", "./run.sh --test"],
+	])("does not count %s as a CI test command", (_, line) => {
+		expect(
+			run("test-suite", { ...ci("build", line), "tests/test_a.py": "" }),
+		).toMatchObject({
+			status: "fail",
+			detail: expect.stringMatching(/no test command/),
+		});
+	});
+
+	test("names a CI job called test as a hint without passing", () => {
+		expect(
+			run("test-suite", {
+				...ci("test", "./scripts/run-all.sh"),
+				"tests/test_a.py": "",
+			}),
+		).toEqual({
+			status: "fail",
+			detail:
+				'no test command (package.json test script, Makefile test target, a language test runner, or a CI test command); CI job or step "test" mentions test, but runs no recognized test command',
+		});
+	});
+
+	test("ignores a disabled CI step", () => {
+		expect(
+			run("test-suite", {
+				".github/workflows/ci.yml":
+					"jobs:\n  build:\n    steps:\n      - if: false\n        run: ./gradlew test\n",
+				"tests/test_a.py": "",
+			}),
+		).toMatchObject({ status: "fail" });
+	});
+
 	test("a malformed package.json declares no script", () => {
 		expect(
 			run("test-suite", { "package.json": "{", "a.test.js": "" }),
@@ -200,6 +263,54 @@ describe("C2 linter-config", () => {
 		],
 	])("passes with %s", (_, files) => {
 		expect(run("linter-config", files)).toEqual({ status: "pass" });
+	});
+
+	test.each<[string, Record<string, string>]>([
+		["go vet in CI", ci("check", "go vet ./...")],
+		[
+			"cargo clippy in CI",
+			ci("check", "cargo clippy --all-targets -- -D warnings"),
+		],
+		["make lint in CI", ci("check", "make lint")],
+		["mix credo through a lint alias", ci("check", "mix lint")],
+		["a Makefile lint target", { Makefile: "lint:\n\thlint src\n" }],
+		["a justfile lint-all target", { justfile: "lint-all:\n  luacheck .\n" }],
+	])("passes with %s", (_, files) => {
+		expect(run("linter-config", files)).toEqual({ status: "pass" });
+	});
+
+	test.each<[string, string]>([
+		["markdownlint", "npx markdownlint-cli2 lint '**/*.md'"],
+		["a lint:md script", "npm run lint:md"],
+		["a docs lint target", "make lint-docs"],
+		["actionlint", "actionlint lint"],
+		["commitlint", "npx commitlint lint --from HEAD~1"],
+		["yamllint", "yamllint lint ."],
+		["echo lint", "echo lint"],
+	])("does not count %s as a code linter", (_, line) => {
+		expect(run("linter-config", ci("check", line))).toMatchObject({
+			status: "fail",
+		});
+	});
+
+	test("does not count a Makefile variable named lint", () => {
+		expect(run("linter-config", { Makefile: "lint := off\n" })).toEqual({
+			status: "fail",
+			detail: "no linter configuration found",
+		});
+	});
+
+	test("names a CI step called Lint as a hint without passing", () => {
+		expect(
+			run("linter-config", {
+				".github/workflows/ci.yml":
+					"jobs:\n  build:\n    steps:\n      - name: Lint\n        uses: some/lint-action@v1\n",
+			}),
+		).toEqual({
+			status: "fail",
+			detail:
+				'no linter configuration found; CI job or step "Lint" mentions lint, but runs no recognized lint command',
+		});
 	});
 
 	test("does not count a formatter-only config such as Laravel Pint", () => {
