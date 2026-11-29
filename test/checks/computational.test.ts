@@ -174,6 +174,10 @@ describe("C1 test-suite", () => {
 			"a test:unit argument after an env assignment",
 			ci("build", "CI=1 pnpm test:unit"),
 		],
+		[
+			"a test command after a shell keyword",
+			ci("build", 'if [ -n "$CI" ]; then npm test; fi'),
+		],
 	])("passes with a CI command: %s", (_, workflow) => {
 		expect(run("test-suite", { ...workflow, "tests/test_a.py": "" })).toEqual({
 			status: "pass",
@@ -187,6 +191,13 @@ describe("C1 test-suite", () => {
 		["test as the program", "test -f x"],
 		["a quoted test inside a commit message", 'git commit -m "add test"'],
 		["test only as an option", "./run.sh --test"],
+		["test after if", "if test -f x; then ./run.sh; fi"],
+		[
+			"a shell variable named for tests",
+			'if [[ "$MODULES_TO_TEST" == "hive" ]]; then export A=1; fi',
+		],
+		["a variable after elif", 'elif [ "$HAS_TESTS" = "false" ]; then exit 0'],
+		["a test command negated with !", "! test -d build"],
 	])("does not count %s as a CI test command", (_, line) => {
 		expect(
 			run("test-suite", { ...ci("build", line), "tests/test_a.py": "" }),

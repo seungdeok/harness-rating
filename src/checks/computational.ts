@@ -148,6 +148,17 @@ const NOT_A_CHECK = new Set([
 	"grep",
 	"git",
 ]);
+// Shell keywords start a compound command; the command after them is what runs.
+const SHELL_KEYWORDS = new Set([
+	"if",
+	"elif",
+	"else",
+	"then",
+	"while",
+	"until",
+	"do",
+	"!",
+]);
 // Linting docs, config, or commit text is not a code linter (CodeQL's "Analyze" is not
 // a role word at all).
 const NON_CODE_LINT =
@@ -156,12 +167,14 @@ const NON_CODE_LINT =
 function ciRuns(repo: Repo, role: RegExp, exclude?: RegExp): boolean {
 	return workflowRuns(repo).commands.some((words) => {
 		const args = words.filter((word) => !/^\w+=/.test(word));
+		while (SHELL_KEYWORDS.has(args[0] ?? "")) args.shift();
 		const [program, ...rest] = args;
 		return (
 			program !== undefined &&
 			!NOT_A_CHECK.has(program) &&
 			!exclude?.test(args.join(" ")) &&
-			rest.some((word) => !word.startsWith("-") && role.test(word))
+			// `$HAS_TESTS` is a value, not a target.
+			rest.some((word) => !/^[-$]/.test(word) && role.test(word))
 		);
 	});
 }
