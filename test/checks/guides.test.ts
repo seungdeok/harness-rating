@@ -86,6 +86,10 @@ describe("A3 instruction-file-commands", () => {
 		["make target", "```\nmake check\n```"],
 		["pytest", "Use `python -m pytest -q`."],
 		["cargo", "```\ncargo build --release\n```"],
+		["Zig build step", "- **Test (Zig):** `zig build test`"],
+		["Laravel artisan", "Run `php artisan test` before pushing."],
+		["Flutter", "```\nflutter test\n```"],
+		["test:unit target", "```\n$ ./x.py test:unit\n```"],
 	])("passes with a %s", (_, text) => {
 		expect(run("instruction-file-commands", { "CLAUDE.md": text })).toEqual({
 			status: "pass",
@@ -96,6 +100,11 @@ describe("A3 instruction-file-commands", () => {
 		["prose only", "Run npm test before pushing."],
 		["install only", "```\nnpm install\n```"],
 		["empty file", ""],
+		["echo of a command", "```\necho build\n```"],
+		["git diff --check", "Run `git diff --check` first."],
+		["a role word only as an option", "```\n./run.sh --test\n```"],
+		["a single word", "The `build` directory holds output."],
+		["a shell variable", "```\nexport X=$BUILD_DIR\nls $BUILD_DIR\n```"],
 	])("fails with %s", (_, text) => {
 		expect(
 			run("instruction-file-commands", { "AGENTS.md": text }),

@@ -104,7 +104,7 @@ Check selection rules:
 | --- | --- | --- | --- |
 | A1 | guides | An agent instruction file exists | At least one of `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` |
 | A2 | guides | The instruction file is short | Line count at or below a cap |
-| A3 | guides | Build and test commands are documented | Code blocks or command patterns in the instruction file |
+| A3 | guides | Build and test commands are documented | Code blocks or command patterns in the instruction file: a known runner, or a build or test word as an argument of any program ([ADR 0014](../adr/0014-a3-counts-commands-of-any-program.md)) |
 | A4 | guides | Referenced files exist | Markdown links and `@` import paths resolve inside the repository |
 | C1 | computational sensors | A test suite and a command to run it exist | Test config and scripts, or a test command run by a GitHub Actions workflow ([ADR 0012](../adr/0012-c1-c2-count-ci-commands.md)) |
 | C2 | computational sensors | A linter is configured | Linter config files, a `lint` script or task-runner target, or a lint command run by a GitHub Actions workflow ([ADR 0012](../adr/0012-c1-c2-count-ci-commands.md)) |

@@ -198,14 +198,20 @@ function commandWords(words: string[]): string[] {
 
 /** ADR 0012: whether a CI command runs a test or lint check. */
 export function runsCheck(words: string[], kind: CheckKind): boolean {
-	const args = commandWords(words);
-	const [program, ...rest] = args;
+	return (
+		!(kind === "lint" && NON_CODE_LINT.test(commandWords(words).join(" "))) &&
+		runsRole(words, ROLE[kind])
+	);
+}
+
+/** Whether an argument after a program that runs something is a role word. */
+export function runsRole(words: string[], role: RegExp): boolean {
+	const [program, ...rest] = commandWords(words);
 	return (
 		program !== undefined &&
 		!NOT_A_CHECK.has(program) &&
-		!(kind === "lint" && NON_CODE_LINT.test(args.join(" "))) &&
 		// `$HAS_TESTS` is a value, not a target.
-		rest.some((word) => !/^[-$]/.test(word) && ROLE[kind].test(word))
+		rest.some((word) => !/^[-$]/.test(word) && role.test(word))
 	);
 }
 
@@ -598,7 +604,7 @@ function packageScripts(
  * A bounded shell lexer, not an interpreter: only literal command words are used.
  * Quotes/comments prevent prose from becoming commands. Heredocs are unsupported.
  */
-function commands(text: string): string[][] {
+export function commands(text: string): string[][] {
 	const result: string[][] = [];
 	let words: string[] = [];
 	let word = "";

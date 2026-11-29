@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import type { Repo } from "../scan/walk.ts";
 import { readText } from "../scan/walk.ts";
+import { commands, runsRole } from "./timing.ts";
 import type { Check, CheckContext, CheckOutcome } from "./types.ts";
 
 /** Guide checks A1–A4, keyed by the rubric's `check:` name. */
@@ -97,9 +98,19 @@ const RUNNER =
 const BUILD_OR_TEST =
 	/\b(?:test|tests|build|check|lint|typecheck|verify|pytest|tox|nox)\b/;
 
+// ADR 0014: any other program counts when an argument is one of these words, alone or
+// joined to others by ":", "-", or "_" (`zig build test`, `php artisan test`).
+const BUILD_OR_TEST_ROLE =
+	/^(?:test|tests|build|check|lint|typecheck|verify)(?:[:_-]|$)|[:_-](?:test|tests|build|check|lint|typecheck|verify)$/;
+
 // ponytail: commands written only in prose (no backticks or code block) are not detected.
 function isBuildOrTestCommand(line: string): boolean {
-	return RUNNER.test(line) && BUILD_OR_TEST.test(line);
+	return (
+		(RUNNER.test(line) && BUILD_OR_TEST.test(line)) ||
+		commands(line.replace(/^\s*\$\s+/, "")).some((words) =>
+			runsRole(words, BUILD_OR_TEST_ROLE),
+		)
+	);
 }
 
 // Brackets and parentheses are excluded from the scanned spans so a failed match
