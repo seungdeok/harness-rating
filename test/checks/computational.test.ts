@@ -174,6 +174,10 @@ describe("C1 test-suite", () => {
 			"a test:unit argument after an env assignment",
 			ci("build", "CI=1 pnpm test:unit"),
 		],
+		[
+			"a test command as an if condition",
+			ci("build", "if npm test; then echo ok; fi"),
+		],
 	])("passes with a CI command: %s", (_, workflow) => {
 		expect(run("test-suite", { ...workflow, "tests/test_a.py": "" })).toEqual({
 			status: "pass",
@@ -187,6 +191,31 @@ describe("C1 test-suite", () => {
 		["test as the program", "test -f x"],
 		["a quoted test inside a commit message", 'git commit -m "add test"'],
 		["test only as an option", "./run.sh --test"],
+		["test after if", "if test -f x; then ./run.sh; fi"],
+		[
+			"a shell variable named for tests",
+			'if [[ "$MODULES_TO_TEST" == "hive" ]]; then export A=1; fi',
+		],
+		["a variable after elif", 'elif [ "$HAS_TESTS" = "false" ]; then exit 0'],
+		["a test command negated with !", "! test -d build"],
+		[
+			"a literal in a [ condition",
+			'if [ "$SUITE" = "test" ]; then make build; fi',
+		],
+		[
+			"a literal in a [[ condition",
+			"if [[ $MODE == test ]]; then ./run.sh; fi",
+		],
+		["a directory test", "if [ -d tests ]; then ./run.sh; fi"],
+		["the test builtin on a directory", "test -d tests && ./run.sh"],
+		[
+			"an unquoted workflow expression",
+			"if [ ${{ inputs.run_tests }} = true ]; then ./run.sh; fi",
+		],
+		[
+			"a for loop word list",
+			'for suite in unit test; do ./run.sh "$suite"; done',
+		],
 	])("does not count %s as a CI test command", (_, line) => {
 		expect(
 			run("test-suite", { ...ci("build", line), "tests/test_a.py": "" }),
@@ -287,6 +316,10 @@ describe("C2 linter-config", () => {
 		["commitlint", "npx commitlint lint --from HEAD~1"],
 		["yamllint", "yamllint lint ."],
 		["echo lint", "echo lint"],
+		[
+			"a shell variable named for lint",
+			'if [ "$RUN_LINT" = 1 ]; then ./x.sh; fi',
+		],
 	])("does not count %s as a code linter", (_, line) => {
 		expect(run("linter-config", ci("check", line))).toMatchObject({
 			status: "fail",
