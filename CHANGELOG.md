@@ -5,6 +5,39 @@ All notable changes to `harness-rating` are recorded here.
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The CLI version is independent of the rubric version.
 
+## [0.1.5] - 2026-11-30
+
+More check fixes from rating the most-starred repository in each major language
+(#21). The rubric is still v0.1.0, but some repositories may now get a different
+score or level. On the 29 repositories from #21, six change: two from a wrong
+pass to not applicable, and four from a wrong fail to a pass.
+
+### Changed
+
+- F2 also counts test and lint commands of tools other than package managers,
+  using the C1 and C2 rule from ADR 0012 (`go test`, `make lint`,
+  `cargo clippy`, `zig build test`). `npm --prefix <dir>` now checks the scripts
+  in `<dir>/package.json` (#95, ADR 0014).
+- A3 also counts a code line where a build or test word (`test`, `build`,
+  `check`, `lint`, `typecheck`, `verify`) is an argument of any program, such
+  as `zig build test` or `./bin/mage project-tests`. This applies only to inline
+  code and to code blocks that are unlabeled or labeled as a shell. Directory
+  trees, YAML, comments, and source code do not count (#96, ADR 0015).
+- D2 reads make targets from `GNUmakefile`, `makefile`, or `Makefile`, whichever
+  GNU make would read, and just targets from `justfile` or `Justfile` (#96).
+
+### Fixed
+
+- C1 and C2 no longer count shell conditions and loops as CI test or lint
+  commands: `if test -f x`, `[ -d tests ]`, `[[ $MODE == test ]]`,
+  `for s in unit test`, variables such as `$MODULES_TO_TEST`, and `${{ ... }}`
+  expressions. A real command after a keyword (`if npm test; then`) still
+  counts (#93).
+- C3 ignores source files under test and sample directories (`test`, `tests`,
+  `__tests__`, `spec`, `fixtures`, `testdata`, `examples`, ...) when deciding
+  which languages a repository uses. Before this, a Perl or Lua repository
+  passed C3 because its test inputs included Go or Rust files (#94, ADR 0013).
+
 ## [0.1.4] - 2026-11-29
 
 Check fixes found by rating the most-starred repository in each major language
