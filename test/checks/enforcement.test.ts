@@ -114,6 +114,25 @@ describe("D2 hook-runs-check", () => {
 		);
 	});
 
+	test("reads only the makefile GNU make uses first", () => {
+		expect(
+			d2("make test", {
+				GNUmakefile: "all:\n\ttrue\n",
+				Makefile: "test:\n\tgo test ./...\n",
+			}),
+		).toBe("fail");
+	});
+
+	test.each([
+		["make", "GNUmakefile"],
+		["make", "makefile"],
+		["just", "Justfile"],
+	])("reads %s targets from %s, as C1 does", (tool, file) => {
+		expect(d2(`${tool} test`, { [file]: "test:\n\tgo test ./...\n" })).toBe(
+			"pass",
+		);
+	});
+
 	test("follows one repository script file", () => {
 		const scripts = { "package.json": pkg({ lint: "biome check" }) };
 		expect(

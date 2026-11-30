@@ -86,6 +86,12 @@ describe("A3 instruction-file-commands", () => {
 		["make target", "```\nmake check\n```"],
 		["pytest", "Use `python -m pytest -q`."],
 		["cargo", "```\ncargo build --release\n```"],
+		["Zig build step", "- **Test (Zig):** `zig build test`"],
+		["Laravel artisan", "Run `php artisan test` before pushing."],
+		["Flutter", "```\nflutter test\n```"],
+		["test:unit target", "```\n$ ./x.py test:unit\n```"],
+		["a sh fence", "```sh\nzig build test\n```"],
+		["a console fence", "```console\n$ php artisan test\n```"],
 	])("passes with a %s", (_, text) => {
 		expect(run("instruction-file-commands", { "CLAUDE.md": text })).toEqual({
 			status: "pass",
@@ -96,6 +102,23 @@ describe("A3 instruction-file-commands", () => {
 		["prose only", "Run npm test before pushing."],
 		["install only", "```\nnpm install\n```"],
 		["empty file", ""],
+		["echo of a command", "```\necho build\n```"],
+		["git diff --check", "Run `git diff --check` first."],
+		["a role word only as an option", "```\n./run.sh --test\n```"],
+		["a single word", "The `build` directory holds output."],
+		["a shell variable", "```\nexport X=$BUILD_DIR\nls $BUILD_DIR\n```"],
+		[
+			"a directory tree",
+			"```\nsrc/\n├── tests\n│   └── test_utils.py\n└── build-tools/\n```",
+		],
+		["a YAML or list item", "```\n- name: Run tests\ntype: check\n```"],
+		["a comment", "```\n// run the build first\n<!-- test -->\n```"],
+		["an option as a code span", "Pass `--target build` to the script."],
+		[
+			"TypeScript in a ts fence",
+			'```ts\nimport { test } from "vitest";\nlet build = 1;\n```',
+		],
+		["Python in a python fence", "```python\nfrom build import x\n```"],
 	])("fails with %s", (_, text) => {
 		expect(
 			run("instruction-file-commands", { "AGENTS.md": text }),
