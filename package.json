@@ -47,12 +47,12 @@
 		"prepare": "lefthook install"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.8",
-		"@types/node": "26.6.6",
+		"@biomejs/biome": "2.6.9",
+		"@types/node": "26.6.11",
 		"ajv": "^8.20.0",
-		"lefthook": "2.2.2",
+		"lefthook": "2.2.4",
 		"typescript": "7.0.2",
-		"vitest": "5.1.1"
+		"vitest": "5.1.2"
 	},
 	"dependencies": {
 		"ignore": "^7.0.16",
