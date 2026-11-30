@@ -377,6 +377,18 @@ describe("C3 type-check-config", () => {
 			{ "main.go": "", "scripts/gen.py": "" },
 		],
 		[
+			"TypeScript with a tsconfig only under test/",
+			{ "package.json": "{}", "src/a.ts": "", "test/tsconfig.json": "{}" },
+		],
+		[
+			"Go in a directory whose name only ends in test",
+			{ "latest/main.go": "" },
+		],
+		[
+			"Swift sources with tests under Tests/",
+			{ "Sources/X/a.swift": "", "Tests/XTests/a.swift": "" },
+		],
+		[
 			"Python scripts with a manifest below the root",
 			{ "main.go": "", "tools/pkg/pyproject.toml": "", "tools/pkg/a.py": "" },
 		],
@@ -424,6 +436,23 @@ describe("C3 type-check-config", () => {
 		[
 			"C plus Python scripts",
 			{ "kernel/a.c": "", "scripts/checkpatch.py": "" },
+		],
+		...[
+			"tests/inputs/hello.go",
+			"spec/fixtures/grpc/target.go",
+			"test/fixtures/a.rs",
+			"__tests__/data/A.java",
+			"testdata/x.zig",
+			"Tests/XTests/a.swift",
+			"fixture/a.kt",
+			"examples/demo/main.swift",
+		].map((fixture): [string, Record<string, string>] => [
+			`a compiler-language file only under ${fixture.split("/")[0]}/`,
+			{ "kong/init.lua": "", [fixture]: "" },
+		]),
+		[
+			"Python files only under tests/ with a root manifest",
+			{ "requirements.txt": "", "tests/inputs/a.py": "" },
 		],
 	])("is not applicable for %s", (_, files) => {
 		expect(run("type-check-config", files)).toEqual({ status: "na" });

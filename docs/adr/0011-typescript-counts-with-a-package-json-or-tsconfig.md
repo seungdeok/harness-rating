@@ -1,6 +1,6 @@
 # ADR 0011: TypeScript makes C3 applicable only with a root package.json or a tsconfig
 
-- Status: Accepted
+- Status: Superseded by 0013
 - Date: 2026-11-28
 - Issue: #83
 
