@@ -184,7 +184,7 @@ const NON_CODE_LINT =
  * The command's words without `NAME=value` assignments, unquoted `${{ ... }}` workflow
  * expressions (which the lexer splits on spaces), and leading shell keywords.
  */
-function commandWords(words: string[]): string[] {
+export function commandWords(words: string[]): string[] {
 	let expression = false;
 	const args = words.filter((word) => {
 		if (word.startsWith("${{")) expression = true;

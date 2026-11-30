@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import type { Repo } from "../scan/walk.ts";
 import { readText } from "../scan/walk.ts";
-import { commands, runsRole } from "./timing.ts";
+import { commands, commandWords, runsRole } from "./timing.ts";
 import type { Check, CheckContext, CheckOutcome } from "./types.ts";
 
 /** Guide checks A1–A4, keyed by the rubric's `check:` name. */
@@ -31,7 +31,9 @@ export const guideChecks: Record<string, Check> = {
 		const files = instructionFiles(context);
 		if (files.length === 0) return { status: "na" };
 		const found = files.some((path) =>
-			codeLines(readText(context.repo, path) ?? "").some(isBuildOrTestCommand),
+			codeLines(readText(context.repo, path) ?? "").some(({ line, shell }) =>
+				isBuildOrTestCommand(line, shell),
+			),
 		);
 		return found
 			? { status: "pass" }
@@ -82,13 +84,22 @@ const FENCE =
 	/^ {0,3}(```|~~~)[^\n]*(?:\n[\s\S]*?(?:\n {0,3}\1[^\n]*|(?![\s\S]))|(?![\s\S]))/gm;
 const INLINE_CODE = /`[^`\n]+`/g;
 
-/** Lines inside fenced code blocks and inline code spans. */
-function codeLines(text: string): string[] {
-	const fenced = [...text.matchAll(FENCE)].flatMap((match) =>
-		match[0].split("\n").slice(1),
-	);
+// Fence info strings that hold shell commands; an unlabeled fence may too.
+const SHELL_FENCE =
+	/^(?:|sh|bash|zsh|fish|shell|console|shell-session|terminal|cmd|bat|powershell|pwsh|ps1)$/i;
+
+/** Lines inside fenced code blocks and inline code spans, and whether each may be shell. */
+function codeLines(text: string): { line: string; shell: boolean }[] {
+	const fenced = [...text.matchAll(FENCE)].flatMap((match) => {
+		const [opening = "", ...lines] = match[0].split("\n");
+		const info = opening
+			.replace(/^ {0,3}(?:`{3,}|~{3,})\s*/, "")
+			.split(/\s/)[0];
+		const shell = SHELL_FENCE.test(info ?? "");
+		return lines.map((line) => ({ line, shell }));
+	});
 	const inline = [...text.replace(FENCE, "").matchAll(INLINE_CODE)].map(
-		(match) => match[0].slice(1, -1),
+		(match) => ({ line: match[0].slice(1, -1), shell: true }),
 	);
 	return [...fenced, ...inline];
 }
@@ -98,17 +109,24 @@ const RUNNER =
 const BUILD_OR_TEST =
 	/\b(?:test|tests|build|check|lint|typecheck|verify|pytest|tox|nox)\b/;
 
-// ADR 0014: any other program counts when an argument is one of these words, alone or
+// ADR 0015: any other program counts when an argument is one of these words, alone or
 // joined to others by ":", "-", or "_" (`zig build test`, `php artisan test`).
 const BUILD_OR_TEST_ROLE =
 	/^(?:test|tests|build|check|lint|typecheck|verify)(?:[:_-]|$)|[:_-](?:test|tests|build|check|lint|typecheck|verify)$/;
 
+// A program name or path: not a tree glyph, list bullet, comment marker, option, or key.
+const PROGRAM = /^(?:\.{0,2}\/)?[A-Za-z0-9][\w.+/-]*$/;
+
 // ponytail: commands written only in prose (no backticks or code block) are not detected.
-function isBuildOrTestCommand(line: string): boolean {
+// Source code in an unlabeled fence (`let build = 1`) can still match; label it.
+function isBuildOrTestCommand(line: string, shell: boolean): boolean {
+	if (RUNNER.test(line) && BUILD_OR_TEST.test(line)) return true;
 	return (
-		(RUNNER.test(line) && BUILD_OR_TEST.test(line)) ||
-		commands(line.replace(/^\s*\$\s+/, "")).some((words) =>
-			runsRole(words, BUILD_OR_TEST_ROLE),
+		shell &&
+		commands(line.replace(/^\s*\$\s+/, "")).some(
+			(words) =>
+				PROGRAM.test(commandWords(words)[0] ?? "") &&
+				runsRole(words, BUILD_OR_TEST_ROLE),
 		)
 	);
 }

@@ -83,12 +83,14 @@ function invokesEntryPoint(repo: Repo, [tool, ...args]: string[]): boolean {
 	const name = targetName(tool, args);
 	if (name === undefined || !CHECK_NAME.test(name)) return false;
 	if (tool === "make" || tool === "just") {
-		// The file names C1 reads; GNU make and just accept each of them.
+		// The file names C1 reads. GNU make uses the first that exists, in this order;
+		// just refuses to run when both of its names exist.
 		const files =
 			tool === "make"
 				? ["GNUmakefile", "makefile", "Makefile"]
 				: ["justfile", "Justfile"];
-		const text = files.map((file) => cachedText(repo, file)).join("\n");
+		const file = files.find((name) => repo.files.has(name));
+		const text = file === undefined ? "" : cachedText(repo, file);
 		const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 		// `name:` or `name args:` at the start of a line; `name :=` is a variable.
 		return new RegExp(`^${escaped}(?=[\\s:])[^\\n=]*:(?!=)`, "m").test(text);

@@ -114,6 +114,15 @@ describe("D2 hook-runs-check", () => {
 		);
 	});
 
+	test("reads only the makefile GNU make uses first", () => {
+		expect(
+			d2("make test", {
+				GNUmakefile: "all:\n\ttrue\n",
+				Makefile: "test:\n\tgo test ./...\n",
+			}),
+		).toBe("fail");
+	});
+
 	test.each([
 		["make", "GNUmakefile"],
 		["make", "makefile"],
