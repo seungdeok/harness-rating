@@ -1,6 +1,6 @@
 import { isObject } from "../scan/agent.ts";
 import { type Repo, readText } from "../scan/walk.ts";
-import { workflowRuns } from "./timing.ts";
+import { type CheckKind, ROLE, runsCheck, workflowRuns } from "./timing.ts";
 import type { Check, CheckOutcome } from "./types.ts";
 
 // ponytail: manifests and config are read at the repository root only; per-package config
@@ -13,13 +13,11 @@ export const computationalChecks: Record<string, Check> = {
 			[...repo.files.keys()].some((path) => TEST_FILE.test(path)) ||
 			hasInlineTests(repo);
 		if (!hasTests) return { status: "fail", detail: "no test files found" };
-		if (hasTestCommand(repo) || ciRuns(repo, TEST_ROLE))
-			return { status: "pass" };
+		if (hasTestCommand(repo) || ciRuns(repo, "test")) return { status: "pass" };
 		return {
 			status: "fail",
 			detail: withHint(
 				repo,
-				TEST_ROLE,
 				"test",
 				"no test command (package.json test script, Makefile test target, a language test runner, or a CI test command)",
 			),
@@ -32,16 +30,11 @@ export const computationalChecks: Record<string, Check> = {
 		packageJson(repo)?.eslintConfig !== undefined ||
 		scriptOf(repo, "lint") !== undefined ||
 		/^lint[\w-]*\s*:(?!=)/m.test(taskRunners(repo)) ||
-		ciRuns(repo, LINT_ROLE, NON_CODE_LINT)
+		ciRuns(repo, "lint")
 			? { status: "pass" }
 			: {
 					status: "fail",
-					detail: withHint(
-						repo,
-						LINT_ROLE,
-						"lint",
-						"no linter configuration found",
-					),
+					detail: withHint(repo, "lint", "no linter configuration found"),
 				},
 
 	"type-check-config": ({ repo }) => typeCheck(repo),
@@ -127,86 +120,14 @@ function taskRunners(repo: Repo): string {
 		.join("\n");
 }
 
-// ADR 0012: a CI command counts when an argument after the program is a role word,
-// alone or joined to other words by ":", "-", or "_". Tools change; the verbs do not
-// (`dotnet test`, `gradlew test`, `bazel test`, `go vet`, `cargo clippy`).
-const TEST_ROLE = /^tests?(?:[:_-]|$)|[:_-]tests?$/i;
-const LINT_ROLE = /^(?:lint|linters?|vet|clippy)(?:[:_-]|$)|[:_-]lint$/i;
-// Programs that print text, handle files, or test a condition: `echo test`, `cd tests`,
-// `[ -d tests ]`, and `for suite in unit test` run no check.
-const NOT_A_CHECK = new Set([
-	"test",
-	"[",
-	"[[",
-	"for",
-	"select",
-	"echo",
-	"printf",
-	"cat",
-	"cd",
-	"ls",
-	"mkdir",
-	"rm",
-	"cp",
-	"mv",
-	"touch",
-	"chmod",
-	"grep",
-	"git",
-]);
-// Shell keywords start a compound command; the command after them is what runs.
-const SHELL_KEYWORDS = new Set([
-	"if",
-	"elif",
-	"else",
-	"then",
-	"while",
-	"until",
-	"do",
-	"!",
-]);
-// Linting docs, config, or commit text is not a code linter (CodeQL's "Analyze" is not
-// a role word at all).
-const NON_CODE_LINT =
-	/markdown|(?:^|[^a-z])(?:md|docs?|links?)(?:$|[^a-z])|yaml|yml|actionlint|commit|spell|typos/i;
-
-function ciRuns(repo: Repo, role: RegExp, exclude?: RegExp): boolean {
-	return workflowRuns(repo).commands.some((words) => {
-		const args = withoutExpressions(words).filter(
-			(word) => !/^\w+=/.test(word),
-		);
-		while (SHELL_KEYWORDS.has(args[0] ?? "")) args.shift();
-		const [program, ...rest] = args;
-		return (
-			program !== undefined &&
-			!NOT_A_CHECK.has(program) &&
-			!exclude?.test(args.join(" ")) &&
-			// `$HAS_TESTS` is a value, not a target.
-			rest.some((word) => !/^[-$]/.test(word) && role.test(word))
-		);
-	});
-}
-
-/** Drops unquoted `${{ ... }}` workflow expressions, which the lexer splits on spaces. */
-function withoutExpressions(words: string[]): string[] {
-	let inside = false;
-	return words.filter((word) => {
-		if (word.startsWith("${{")) inside = true;
-		const keep = !inside;
-		if (inside && word.endsWith("}}")) inside = false;
-		return keep;
-	});
+function ciRuns(repo: Repo, kind: CheckKind): boolean {
+	return workflowRuns(repo).commands.some((words) => runsCheck(words, kind));
 }
 
 /** A job or step named for the role is a hint for the reader, never a pass. */
-function withHint(
-	repo: Repo,
-	role: RegExp,
-	noun: string,
-	detail: string,
-): string {
+function withHint(repo: Repo, noun: CheckKind, detail: string): string {
 	const label = workflowRuns(repo).labels.find((label) =>
-		label.split(/[\s()]+/).some((word) => role.test(word)),
+		label.split(/[\s()]+/).some((word) => ROLE[noun].test(word)),
 	);
 	return label === undefined
 		? detail
