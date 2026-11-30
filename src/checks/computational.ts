@@ -132,8 +132,14 @@ function taskRunners(repo: Repo): string {
 // (`dotnet test`, `gradlew test`, `bazel test`, `go vet`, `cargo clippy`).
 const TEST_ROLE = /^tests?(?:[:_-]|$)|[:_-]tests?$/i;
 const LINT_ROLE = /^(?:lint|linters?|vet|clippy)(?:[:_-]|$)|[:_-]lint$/i;
-// Programs that print text or handle files: `echo test` and `cd tests` run no check.
+// Programs that print text, handle files, or test a condition: `echo test`, `cd tests`,
+// `[ -d tests ]`, and `for suite in unit test` run no check.
 const NOT_A_CHECK = new Set([
+	"test",
+	"[",
+	"[[",
+	"for",
+	"select",
 	"echo",
 	"printf",
 	"cat",
@@ -166,7 +172,9 @@ const NON_CODE_LINT =
 
 function ciRuns(repo: Repo, role: RegExp, exclude?: RegExp): boolean {
 	return workflowRuns(repo).commands.some((words) => {
-		const args = words.filter((word) => !/^\w+=/.test(word));
+		const args = withoutExpressions(words).filter(
+			(word) => !/^\w+=/.test(word),
+		);
 		while (SHELL_KEYWORDS.has(args[0] ?? "")) args.shift();
 		const [program, ...rest] = args;
 		return (
@@ -176,6 +184,17 @@ function ciRuns(repo: Repo, role: RegExp, exclude?: RegExp): boolean {
 			// `$HAS_TESTS` is a value, not a target.
 			rest.some((word) => !/^[-$]/.test(word) && role.test(word))
 		);
+	});
+}
+
+/** Drops unquoted `${{ ... }}` workflow expressions, which the lexer splits on spaces. */
+function withoutExpressions(words: string[]): string[] {
+	let inside = false;
+	return words.filter((word) => {
+		if (word.startsWith("${{")) inside = true;
+		const keep = !inside;
+		if (inside && word.endsWith("}}")) inside = false;
+		return keep;
 	});
 }
 
