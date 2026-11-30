@@ -377,6 +377,14 @@ describe("C3 type-check-config", () => {
 			{ "main.go": "", "scripts/gen.py": "" },
 		],
 		[
+			"TypeScript with a tsconfig only under test/",
+			{ "package.json": "{}", "src/a.ts": "", "test/tsconfig.json": "{}" },
+		],
+		[
+			"Go in a directory whose name only ends in test",
+			{ "latest/main.go": "" },
+		],
+		[
 			"Swift sources with tests under Tests/",
 			{ "Sources/X/a.swift": "", "Tests/XTests/a.swift": "" },
 		],
@@ -435,6 +443,8 @@ describe("C3 type-check-config", () => {
 			"test/fixtures/a.rs",
 			"__tests__/data/A.java",
 			"testdata/x.zig",
+			"Tests/XTests/a.swift",
+			"fixture/a.kt",
 			"examples/demo/main.swift",
 		].map((fixture): [string, Record<string, string>] => [
 			`a compiler-language file only under ${fixture.split("/")[0]}/`,

@@ -43,4 +43,5 @@ The 29 repositories from #21, against v0.1.4:
 - ADR 0011 is superseded by this ADR.
 - SPEC § Level checks, C3 row, links this ADR.
 - `src/checks/computational.ts` implements it.
+- A repository whose only type-checkable code is in a package named like a sample directory, such as `packages/spec/`, becomes not applicable. None of the 29 repositories is laid out this way; a monorepo with such a package almost always has other packages that still count.
 - A repository whose only TypeScript or Python is test code, such as a JavaScript library with TypeScript type tests under `test/`, becomes not applicable instead of being asked for a type checker.
